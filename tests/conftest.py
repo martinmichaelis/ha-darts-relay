@@ -28,6 +28,7 @@ STATE = {"playing": True, "mode": "X01", "variant": "501", "active_player": "mam
                                  "miss_side_percent": 0.0, "bias_radial_mm": -0.4, "bias_side_mm": -18.4,
                                  "tendency": "Hoehe passt, eher gegen den Uhrzeigersinn",
                                  "per_double": {"D16": {"darts": 7, "hits": 2, "hit_percent": 28.6}}}},
+         "game_days": [["2026-11-28", 120], ["2026-11-27", 300]],
          "legs": {"last": {"average": 56.4, "darts": 24, "won": True, "opponent": "bot", "time": 1794522900},
                   "history": [[1794522000, 48.1, 30, 0], [1794522900, 56.4, 24, 1]]},
          "t180": {"total": 18, "days": [["2026-11-18", 1], ["2026-11-23", 1]], "last": "2026-11-23", "since": "2026-07-30"},
@@ -48,11 +49,16 @@ class FakeRelay:
         self.server.app.router.add_get("/ha", self.handle)
         self.server.app.router.add_get("/api/wurfbild.png", self.image)
         self.png = b"\x89PNG\r\n\x1a\n" + b"bild1"
-        self.image_calls = 0
+        self.image_calls = 0     # Abrufe des 7-Tage-Bilds
+        self.image_queries = []  # alle Abrufe (Tag/Vergleich)
 
     async def image(self, request):
-        self.image_calls += 1
-        return web.Response(body=self.png, content_type="image/png")
+        query = dict(request.query)
+        self.image_queries.append(query)
+        if "tag" not in query:
+            self.image_calls += 1
+        return web.Response(body=self.png + "|".join(f"{k}={v}" for k, v in sorted(query.items())).encode(),
+                            content_type="image/png")
 
     async def handle(self, request):
         after = request.query.get("after")

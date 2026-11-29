@@ -180,6 +180,20 @@
     "image": {
       "hit_map": {
         "name": "Trefferbild"
+      },
+      "hit_map_day_image": {
+        "name": "Trefferbild Tag"
+      },
+      "hit_map_compare_image": {
+        "name": "Trefferbild Vergleich"
+      }
+    },
+    "select": {
+      "hit_map_day": {
+        "name": "Trefferbild Tag"
+      },
+      "hit_map_compare": {
+        "name": "Trefferbild Vergleich mit"
       }
     }
   }

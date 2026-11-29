@@ -1,10 +1,14 @@
-"""Trefferbild der Wurfanalyse als Bild-Entitaet (ab 0.4.0).
+"""Trefferbilder der Wurfanalyse als Bild-Entitaeten (ab 0.4.0, Tag und Vergleich ab 0.5.0).
 
-Das Bild kommt vom Relais (/api/wurfbild.png), sobald sich die Wurfanalyse aendert, und wird unter
-/config/darts_relay/ gespeichert. So bleibt es auch sichtbar, wenn der Darts-PC aus ist oder Home Assistant neu startet.
+Die Bilder kommen vom Relais (/api/wurfbild.png), sobald sich die Wurfanalyse oder die Auswahl aendert, und werden unter
+/config/darts_relay/ gespeichert. So bleiben sie auch sichtbar, wenn der Darts-PC aus ist oder Home Assistant neu startet.
+- Trefferbild: die letzten 7 Tage.
+- Trefferbild Tag: der Spieltag aus "Trefferbild Tag" (Auswahl), jeder Tag einzeln gespeichert.
+- Trefferbild Vergleich: dieser Tag und der Tag aus "Trefferbild Vergleich" uebereinander.
 """
 import logging
 import os
+from dataclasses import dataclass
 from typing import Any
 
 import aiohttp
@@ -17,13 +21,16 @@ from . import DartsRelayConfigEntry
 from .const import DOMAIN
 from .coordinator import DartsRelayCoordinator
 from .entity import DartsRelayEntity
+from .select import game_days
 
 _LOGGER = logging.getLogger(__name__)
 PNG = b"\x89PNG\r\n\x1a\n"
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: DartsRelayConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
-    async_add_entities([HitMapImage(hass, entry.runtime_data)])
+    coordinator = entry.runtime_data
+    async_add_entities([HitMapImage(hass, coordinator, "week"), HitMapImage(hass, coordinator, "day"),
+                        HitMapImage(hass, coordinator, "compare")])
 
 
 def _read(path: str) -> tuple[bytes | None, float | None]:
@@ -42,24 +49,39 @@ def _write(path: str, data: bytes) -> None:
     os.replace(tmp, path)
 
 
+@dataclass(frozen=True)
+class _Request:
+    params: tuple[tuple[str, str], ...]   # Abfrage an /api/wurfbild.png
+    path: str                             # gespeichertes Bild in /config/darts_relay/
+    key: Any                              # aendert sich, wenn das Bild neu geholt werden muss
+
+
+KEYS = {"week": "hit_map", "day": "hit_map_day_image", "compare": "hit_map_compare_image"}
+
+
 class HitMapImage(DartsRelayEntity, ImageEntity):
     _attr_content_type = "image/png"
 
-    def __init__(self, hass: HomeAssistant, coordinator: DartsRelayCoordinator) -> None:
-        DartsRelayEntity.__init__(self, coordinator, "hit_map")
+    def __init__(self, hass: HomeAssistant, coordinator: DartsRelayCoordinator, mode: str) -> None:
+        DartsRelayEntity.__init__(self, coordinator, KEYS[mode])
         ImageEntity.__init__(self, hass)
-        self._path = hass.config.path(DOMAIN, f"{coordinator.config_entry.entry_id}_trefferbild.png")
+        self._mode = mode
+        entry_id = coordinator.config_entry.entry_id
+        self._dir = hass.config.path(DOMAIN)
+        self._week_path = os.path.join(self._dir, f"{entry_id}_trefferbild.png")
+        self._day_dir = os.path.join(self._dir, f"{entry_id}_tage")
         self._image: bytes | None = None
+        self._shown: str | None = None   # Datei, aus der das gezeigte Bild stammt
         self._key: Any = None
         self._busy = False
+        self._again = False
+
+    @property
+    def available(self) -> bool:   # gespeicherte Bilder bleiben sichtbar, auch wenn das Relais aus ist
+        return self._image is not None or self.coordinator.online
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        data, mtime = await self.hass.async_add_executor_job(_read, self._path)
-        if data:
-            self._image = data
-            self._attr_image_last_updated = dt_util.utc_from_timestamp(mtime)
-            self.async_write_ha_state()
         self._maybe_fetch()
 
     @callback
@@ -71,41 +93,79 @@ class HitMapImage(DartsRelayEntity, ImageEntity):
         a = (self.coordinator.data or {}).get("analysis") or {}
         return (a.get("darts_total"), (a.get("t20") or {}).get("darts"), (a.get("double") or {}).get("darts"))
 
+    def _request(self) -> _Request | None:
+        """Welches Bild gerade gezeigt werden soll."""
+        if self._mode == "week":
+            return _Request((), self._week_path, self._analysis_key())
+        days = game_days(self.coordinator)
+        if not days:
+            return None
+        day = self.coordinator.hitmap_day if self.coordinator.hitmap_day in days else days[0]
+        live = self._analysis_key()   # nur der neueste Tag kann noch wachsen
+        if self._mode == "day":
+            return _Request((("tag", day),), os.path.join(self._day_dir, f"{day}.png"), (day, live if day == days[0] else None))
+        other = self.coordinator.hitmap_compare
+        if other not in days or other == day:
+            return _Request((("tag", day),), os.path.join(self._day_dir, f"{day}.png"), (day, live if day == days[0] else None))
+        grows = days[0] in (day, other)
+        return _Request((("tag", day), ("vergleich", other)), os.path.join(self._day_dir, f"vergleich_{day}_{other}.png"),
+                        (day, other, live if grows else None))
+
     @callback
     def _maybe_fetch(self) -> None:
-        """Neues Bild holen, wenn das Relais laeuft und sich die Auswertung geaendert hat (oder noch keins da ist)."""
-        if not self.coordinator.online or self._busy:
+        if self._busy:
+            self._again = True
             return
-        key = self._analysis_key()
-        if self._image is not None and key == self._key:
+        req = self._request()
+        if req is None or (req.path == self._shown and req.key == self._key and self._image is not None):
             return
         self._busy = True
-        self.hass.async_create_task(self._fetch(key))
+        self.hass.async_create_task(self._update(req))
 
-    async def _fetch(self, key: Any) -> None:
+    async def _update(self, req: _Request) -> None:
+        try:
+            if req.path != self._shown:   # erst das gespeicherte Bild zeigen (geht auch ohne Relais)
+                data, mtime = await self.hass.async_add_executor_job(_read, req.path)
+                self._show(data, dt_util.utc_from_timestamp(mtime) if data else None, req.path)
+                self._key = None
+            if self.coordinator.online and req.key != self._key:
+                await self._fetch(req)
+        finally:
+            self._busy = False
+        if self._again:
+            self._again = False
+            self._maybe_fetch()
+
+    @callback
+    def _show(self, data: bytes | None, when: Any, path: str) -> None:
+        self._shown = path
+        if data == self._image:
+            return
+        self._image = data
+        self._attr_image_last_updated = when or dt_util.utcnow()
+        self.async_write_ha_state()
+
+    async def _fetch(self, req: _Request) -> None:
         url = f"http://{self.coordinator.host}:{self.coordinator.port}/api/wurfbild.png"
         try:
-            async with self.coordinator.session.get(url, timeout=aiohttp.ClientTimeout(total=30)) as resp:
+            async with self.coordinator.session.get(url, params=dict(req.params),
+                                                    timeout=aiohttp.ClientTimeout(total=30)) as resp:
                 resp.raise_for_status()
                 data = await resp.read()
         except (aiohttp.ClientError, TimeoutError) as err:
             _LOGGER.debug("Trefferbild nicht geholt: %s", err)
             return
-        finally:
-            self._busy = False
         if not data.startswith(PNG):
             _LOGGER.debug("Trefferbild: Relais lieferte kein PNG")
             return
-        self._key = key
+        self._key = req.key
         if data == self._image:
             return
-        self._image = data
-        self._attr_image_last_updated = dt_util.utcnow()
+        self._show(data, dt_util.utcnow(), req.path)
         try:
-            await self.hass.async_add_executor_job(_write, self._path, data)
+            await self.hass.async_add_executor_job(_write, req.path, data)
         except OSError as err:
             _LOGGER.warning("Trefferbild nicht gespeichert: %s", err)
-        self.async_write_ha_state()
 
     async def async_image(self) -> bytes | None:
         return self._image

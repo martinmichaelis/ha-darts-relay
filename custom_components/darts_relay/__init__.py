@@ -5,7 +5,7 @@ from homeassistant.core import HomeAssistant
 
 from .coordinator import DartsRelayCoordinator
 
-PLATFORMS = [Platform.BINARY_SENSOR, Platform.EVENT, Platform.IMAGE, Platform.SENSOR]
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.EVENT, Platform.IMAGE, Platform.SELECT, Platform.SENSOR]
 
 type DartsRelayConfigEntry = ConfigEntry[DartsRelayCoordinator]
 

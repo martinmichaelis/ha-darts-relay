@@ -180,6 +180,20 @@
     "image": {
       "hit_map": {
         "name": "Hit map"
+      },
+      "hit_map_day_image": {
+        "name": "Hit map day"
+      },
+      "hit_map_compare_image": {
+        "name": "Hit map comparison"
+      }
+    },
+    "select": {
+      "hit_map_day": {
+        "name": "Hit map day"
+      },
+      "hit_map_compare": {
+        "name": "Hit map compare with"
       }
     }
   }

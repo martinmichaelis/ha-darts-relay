@@ -57,6 +57,8 @@ class DartsRelayCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.saved_at: float | None = None   # Zeit des gespeicherten Stands (fuer "Stand vom ...")
         self._saved_state: dict[str, Any] | None = None
         self._last_write = 0.0
+        self.hitmap_day: str | None = None       # Trefferbild Tag: None = neuester Spieltag
+        self.hitmap_compare: str | None = None   # Trefferbild Vergleich: None = kein Vergleich
 
     async def async_start(self) -> None:
         """Erster Stand: vom Relais, sonst der gespeicherte. Ohne beides (erste Einrichtung, PC aus): spaeter erneut versuchen."""

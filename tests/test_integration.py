@@ -150,3 +150,42 @@ async def test_hit_map_image(hass: HomeAssistant, relay, hass_client) -> None:
     relay.push(analysis=dict(relay.state["analysis"], darts_total=339))
     await settle(hass, lambda: relay.image_calls == calls + 1)
     await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_hit_map_days(hass: HomeAssistant, relay, hass_client) -> None:
+    """Tag waehlen, Vergleich waehlen: die Bilder kommen mit dem richtigen Tag; alte Tage werden nicht neu geholt."""
+    entry = await setup_entry(hass, relay)
+    day = "select.darts_hit_map_day"
+    cmp = "select.darts_hit_map_compare_with"
+    await settle(hass, lambda: hass.states.get(day).state == "Sa 28.11.2026")
+    assert hass.states.get(day).attributes["options"] == ["Sa 28.11.2026", "Fr 27.11.2026"]
+    assert hass.states.get(cmp).state == "–"
+    client = await hass_client()
+
+    async def picture(entity_id):
+        resp = await client.get(hass.states.get(entity_id).attributes["entity_picture"])
+        assert resp.status == 200
+        return await resp.read()
+
+    await settle(hass, lambda: {"tag": "2026-11-28"} in relay.image_queries)
+    await settle(hass, lambda: hass.states.get("image.darts_hit_map_day").state not in ("unknown", "unavailable"))
+    assert (await picture("image.darts_hit_map_day")).endswith(b"tag=2026-11-28")
+
+    await hass.services.async_call("select", "select_option", {"entity_id": day, "option": "Fr 27.11.2026"}, blocking=True)
+    await settle(hass, lambda: {"tag": "2026-11-27"} in relay.image_queries)
+    await settle(hass, lambda: hass.states.get(day).attributes["day"] == "2026-11-27")
+    assert hass.states.get(day).attributes["latest"] is False
+
+    await hass.services.async_call("select", "select_option", {"entity_id": cmp, "option": "Sa 28.11.2026"}, blocking=True)
+    await settle(hass, lambda: {"tag": "2026-11-27", "vergleich": "2026-11-28"} in relay.image_queries)
+    await settle(hass, lambda: True)
+    assert (await picture("image.darts_hit_map_comparison")).endswith(b"tag=2026-11-27|vergleich=2026-11-28")
+    assert (await picture("image.darts_hit_map_day")).endswith(b"tag=2026-11-27")
+
+    # neuer Dart: der Vergleich enthaelt den neuesten Tag und wird neu geholt, das Bild vom 27.11. nicht
+    before = list(relay.image_queries)
+    relay.push(analysis=dict(relay.state["analysis"], darts_total=339))
+    await settle(hass, lambda: relay.image_queries.count({"tag": "2026-11-27", "vergleich": "2026-11-28"})
+                 == before.count({"tag": "2026-11-27", "vergleich": "2026-11-28"}) + 1)
+    assert relay.image_queries.count({"tag": "2026-11-27"}) == before.count({"tag": "2026-11-27"})
+    await hass.config_entries.async_unload(entry.entry_id)
