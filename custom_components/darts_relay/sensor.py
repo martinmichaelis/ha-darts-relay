@@ -38,7 +38,7 @@ def _last_180(d: dict) -> date | None:
 
 
 def _tr(game: str, key: str) -> Callable[[dict], Any]:
-    """Trainingsspiele des Relais (170 Checkout, JDC Challenge; ab Relais 24.11.2026)."""
+    """Trainingsspiele des Relais (170 Checkout, JDC Challenge ab Relais 24.11.2026, Aufwaermen ab 03.12.2026)."""
     return lambda d: ((d.get("training") or {}).get(game) or {}).get(key)
 
 
@@ -122,6 +122,23 @@ SENSORS = (
                                                  "average10": _tr("jdc", "average10")(d), "count": _tr("jdc", "count")(d),
                                                  "history": _tr("jdc", "history")(d) or []}),
     DartsSensorDescription(key="training_jdc_best", value=_tr("jdc", "best"), native_unit_of_measurement="Punkte"),
+    # Aufwaermen (ab 0.6.1, Relais ab 03.12.2026): Punkte, dazu T20-Schnitt und Doppelquote des letzten Aufwaermens.
+    # ref = normales Niveau beim Start (30 Tage, je Spieltag ab dem 91. Dart); history = [[Zeit, Punkte, T20, Doppel %, Checkouts, Teil1..5], ...]
+    DartsSensorDescription(key="training_warm_last", value=_tr("warm", "last"), native_unit_of_measurement="Punkte",
+                           state_class=SensorStateClass.MEASUREMENT,
+                           attributes=lambda d: {"parts": _tr("warm", "last_parts")(d), "time": _tr("warm", "last_time")(d),
+                                                 "t20_avg": _tr("warm", "last_t20_avg")(d), "double_rate": _tr("warm", "last_double_rate")(d),
+                                                 "checkouts": _tr("warm", "last_checkouts")(d),
+                                                 "finish_rounds": _tr("warm", "last_finish_rounds")(d),
+                                                 "ref": _tr("warm", "ref")(d), "count": _tr("warm", "count")(d),
+                                                 "history": _tr("warm", "history")(d) or []}),
+    DartsSensorDescription(key="training_warm_best", value=_tr("warm", "best"), native_unit_of_measurement="Punkte"),
+    DartsSensorDescription(key="training_warm_t20", value=_tr("warm", "last_t20_avg"), state_class=SensorStateClass.MEASUREMENT,
+                           suggested_display_precision=1,
+                           attributes=lambda d: {"normal": (_tr("warm", "ref")(d) or {}).get("t20_avg")}),
+    DartsSensorDescription(key="training_warm_double", value=_tr("warm", "last_double_rate"), native_unit_of_measurement=PERCENTAGE,
+                           state_class=SensorStateClass.MEASUREMENT, suggested_display_precision=1,
+                           attributes=lambda d: {"normal": (_tr("warm", "ref")(d) or {}).get("double_rate")}),
     # Weitere Auswertungen des Relais (ab 0.6.0, Relais ab 03.12.2026): Zustand = Zahl der Legs, alles andere als Attribute
     # (Aufwaermkurve, Checkout, Bot/Mensch, First 9, T20-Muster, Dart-Position, Aufnahmen, Bot-Level); nicht im Recorder
     DartsSensorDescription(key="insights", value=lambda d: (d.get("insights") or {}).get("legs"), native_unit_of_measurement="Legs",

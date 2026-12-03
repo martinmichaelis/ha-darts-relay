@@ -130,6 +130,18 @@
       "training_jdc_best": {
         "name": "JDC Challenge Bestwert"
       },
+      "training_warm_last": {
+        "name": "Aufwärmen zuletzt"
+      },
+      "training_warm_best": {
+        "name": "Aufwärmen Bestwert"
+      },
+      "training_warm_t20": {
+        "name": "Aufwärmen T20-Schnitt"
+      },
+      "training_warm_double": {
+        "name": "Aufwärmen Doppelquote"
+      },
       "insights": {
         "name": "Auswertung"
       }

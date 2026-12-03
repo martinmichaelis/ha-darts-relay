@@ -130,6 +130,18 @@
       "training_jdc_best": {
         "name": "JDC challenge best"
       },
+      "training_warm_last": {
+        "name": "Warm-up last"
+      },
+      "training_warm_best": {
+        "name": "Warm-up best"
+      },
+      "training_warm_t20": {
+        "name": "Warm-up T20 average"
+      },
+      "training_warm_double": {
+        "name": "Warm-up double rate"
+      },
       "insights": {
         "name": "Insights"
       }

@@ -39,7 +39,11 @@ STATE = {"playing": True, "mode": "X01", "variant": "501", "active_player": "mam
                                "last_time": "2026-11-24T13:40:00",
                                "history": [["2026-11-24T12:00:00", 4, 10, 9, 5.5], ["2026-11-24T13:40:00", 3, 10, 9, 6.3]]},
                       "jdc": {"count": 1, "best": 812, "last": 812, "last_parts": [301, 250, 261], "last_time": "2026-11-24T14:00:00",
-                              "average10": 812, "history": [["2026-11-24T14:00:00", 812, 301, 250, 261]]}}}
+                              "average10": 812, "history": [["2026-11-24T14:00:00", 812, 301, 250, 261]]},
+                      "warm": {"count": 1, "best": 1650, "last": 1650, "last_parts": [300, 250, 510, 300, 290],
+                               "last_time": "2026-12-03T18:00:00", "last_t20_avg": 56.7, "last_double_rate": 16.7,
+                               "last_checkouts": 5, "last_finish_rounds": 13, "ref": {"t20_avg": 59.4, "double_rate": 17.7, "days": 30},
+                               "history": [["2026-12-03T18:00:00", 1650, 56.7, 16.7, 5, 300, 250, 510, 300, 290]]}}}
 
 
 class FakeRelay:
