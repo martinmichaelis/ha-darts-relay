@@ -69,6 +69,9 @@ async def test_entities(hass: HomeAssistant, relay) -> None:
     assert hass.states.get("sensor.darts_jdc_challenge_last").state == "812"
     assert hass.states.get("sensor.darts_jdc_challenge_last").attributes["parts"] == [301, 250, 261]
     assert hass.states.get("sensor.darts_jdc_challenge_best").state == "812"
+    assert hass.states.get("sensor.darts_insights").state == "979"
+    assert hass.states.get("sensor.darts_insights").attributes["warmup"]["by_leg"][1] == ["31+", 55.5, 449]
+    assert "legs" not in hass.states.get("sensor.darts_insights").attributes
     await hass.config_entries.async_unload(entry.entry_id)
 
 

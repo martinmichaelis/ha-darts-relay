@@ -129,6 +129,9 @@
       },
       "training_jdc_best": {
         "name": "JDC challenge best"
+      },
+      "insights": {
+        "name": "Insights"
       }
     },
     "binary_sensor": {

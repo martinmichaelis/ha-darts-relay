@@ -129,6 +129,9 @@
       },
       "training_jdc_best": {
         "name": "JDC Challenge Bestwert"
+      },
+      "insights": {
+        "name": "Auswertung"
       }
     },
     "binary_sensor": {

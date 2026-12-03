@@ -5,7 +5,7 @@ from datetime import date
 from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorEntityDescription, SensorStateClass
-from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTime
+from homeassistant.const import MATCH_ALL, PERCENTAGE, EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -122,13 +122,18 @@ SENSORS = (
                                                  "average10": _tr("jdc", "average10")(d), "count": _tr("jdc", "count")(d),
                                                  "history": _tr("jdc", "history")(d) or []}),
     DartsSensorDescription(key="training_jdc_best", value=_tr("jdc", "best"), native_unit_of_measurement="Punkte"),
+    # Weitere Auswertungen des Relais (ab 0.6.0, Relais ab 03.12.2026): Zustand = Zahl der Legs, alles andere als Attribute
+    # (Aufwaermkurve, Checkout, Bot/Mensch, First 9, T20-Muster, Dart-Position, Aufnahmen, Bot-Level); nicht im Recorder
+    DartsSensorDescription(key="insights", value=lambda d: (d.get("insights") or {}).get("legs"), native_unit_of_measurement="Legs",
+                           attributes=lambda d: {k: v for k, v in (d.get("insights") or {}).items() if k != "legs"}),
     DartsSensorDescription(key="analysis_darts", value=lambda d: (d.get("analysis") or {}).get("darts_total"),
                            state_class=SensorStateClass.TOTAL, entity_category=EntityCategory.DIAGNOSTIC),
 )
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: DartsRelayConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
-    async_add_entities(DartsSensor(entry.runtime_data, description) for description in SENSORS)
+    async_add_entities((InsightsSensor if description.key == "insights" else DartsSensor)(entry.runtime_data, description)
+                       for description in SENSORS)
 
 
 class DartsSensor(DartsRelayEntity, SensorEntity):
@@ -146,3 +151,8 @@ class DartsSensor(DartsRelayEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any] | None:
         attributes = self.entity_description.attributes
         return attributes(self.coordinator.data) if attributes else None
+
+
+class InsightsSensor(DartsSensor):
+    """Auswertungen: die Attribute sind gross und aendern sich oft, deshalb nicht in der Datenbank speichern."""
+    _unrecorded_attributes = frozenset({MATCH_ALL})
