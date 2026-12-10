@@ -6,8 +6,10 @@ Die Bilder kommen vom Relais (/api/wurfbild.png), sobald sich die Wurfanalyse od
 - Trefferbild Tag: der Spieltag aus "Trefferbild Tag" (Auswahl), jeder Tag einzeln gespeichert.
 - Trefferbild Vergleich: dieser Tag und der Tag aus "Trefferbild Vergleich" uebereinander.
 """
+import contextlib
 import logging
 import os
+import tempfile
 from dataclasses import dataclass
 from typing import Any
 
@@ -42,11 +44,18 @@ def _read(path: str) -> tuple[bytes | None, float | None]:
 
 
 def _write(path: str, data: bytes) -> None:
+    # Eigene Zwischendatei je Schreibvorgang: "Tag" und "Vergleich" speichern ohne Vergleichstag dieselbe Datei
+    # gleichzeitig; mit einem gemeinsamen .tmp fand das zweite os.replace die Datei nicht mehr (0.6.2).
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "wb") as f:
-        f.write(data)
-    os.replace(tmp, path)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=os.path.basename(path) + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
 
 
 @dataclass(frozen=True)
